@@ -1,29 +1,92 @@
-# README #
+# Terraform / OpenTofu Provider for OPNsense
 
-This README would normally document whatever steps are necessary to get your application up and running.
+[![License: MPL-2.0](https://img.shields.io/badge/License-MPL_2.0-brightgreen.svg)](LICENSE)
 
-### What is this repository for? ###
+Manage [OPNsense](https://opnsense.org/) firewalls as code with
+[Terraform](https://www.terraform.io/) or [OpenTofu](https://opentofu.org/),
+through the OPNsense REST API.
 
-* Quick summary
-* Version
-* [Learn Markdown](https://bitbucket.org/tutorials/markdowndemo)
+> **Status: early development.** No resource or data source is available yet,
+> and the configuration interface may change before `v1.0.0`.
 
-### How do I get set up? ###
+## Requirements
 
-* Summary of set up
-* Configuration
-* Dependencies
-* Database configuration
-* How to run tests
-* Deployment instructions
+| Tool | Version |
+|------|---------|
+| [Terraform](https://developer.hashicorp.com/terraform/install) or [OpenTofu](https://opentofu.org/docs/intro/install/) | Terraform >= 1.0 / OpenTofu >= 1.6 (plugin protocol 6) |
+| [Go](https://go.dev/doc/install) (development only) | see the `go` directive in [go.mod](go.mod) |
+| OPNsense | a release with the REST API enabled |
 
-### Contribution guidelines ###
+## Usage
 
-* Writing tests
-* Code review
-* Other guidelines
+```hcl
+terraform {
+  required_providers {
+    opnsense = {
+      source = "changeme/opnsense"
+    }
+  }
+}
 
-### Who do I talk to? ###
+provider "opnsense" {
+  uri = "https://opnsense.example.com"
+}
+```
 
-* Repo owner or admin
-* Other community or team contact
+### Authentication
+
+Create an API key in OPNsense (**System > Access > Users > API keys**) for a
+dedicated user that only has the privileges the managed resources need.
+
+| Attribute | Environment variable | Description |
+|-----------|----------------------|-------------|
+| `uri` | `OPNSENSE_URI` | Base URL of the firewall |
+| `api_key` | `OPNSENSE_API_KEY` | API key (sensitive) |
+| `api_secret` | `OPNSENSE_API_SECRET` | API secret (sensitive) |
+| `insecure` | `OPNSENSE_INSECURE` | Skip TLS verification (default `false`) |
+
+Prefer environment variables (or a secrets manager) to hard-coded credentials.
+The same variables are used by the companion
+[Ansible collection](https://bitbucket.org/open/ansible-collection-opnsense).
+
+## Documentation
+
+Provider documentation is generated into [docs/](docs/) by
+[tfplugindocs](https://github.com/hashicorp/terraform-plugin-docs) and
+published on the Terraform and OpenTofu registries.
+
+## Development
+
+```shell
+make build      # compile
+make test       # unit tests (no firewall needed)
+make lint       # golangci-lint
+make generate   # format examples and regenerate docs/
+make testacc    # acceptance tests against a REAL lab firewall
+```
+
+To use a locally built provider, add a `dev_overrides` block to your CLI
+configuration (`~/.terraformrc` or `~/.tofurc`):
+
+```hcl
+provider_installation {
+  dev_overrides {
+    "changeme/opnsense" = "/home/<you>/go/bin"
+  }
+  direct {}
+}
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow.
+
+## Repositories
+
+- Source of truth and contributions: <https://bitbucket.org/open/terraform-provider-opnsense>
+- Read-only mirror used for registry releases: `github.com/changeme/terraform-provider-opnsense`
+
+## License
+
+[Mozilla Public License 2.0](LICENSE).
+
+OPNsense is a registered trademark of Deciso B.V. This project is not
+affiliated with or endorsed by Deciso B.V.

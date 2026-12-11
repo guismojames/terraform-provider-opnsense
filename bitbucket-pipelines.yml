@@ -1,0 +1,53 @@
+# Bitbucket Pipelines: Bitbucket Free has a small monthly build-minute quota,
+# so this pipeline stays deliberately small:
+#   - pull requests and main: one "check" step (build + unit tests + lint);
+#   - main and tags: mirror to GitHub, where the version matrix, docs check
+#     and the signed GoReleaser release run (.github/workflows).
+# No artifacts or caches bigger than needed; no acceptance tests here.
+#
+# Required repository variables (Repository settings > Pipelines):
+#   GITHUB_MIRROR_URL  e.g. git@github.com:changeme/terraform-provider-opnsense.git
+# Required SSH key (Repository settings > Pipelines > SSH keys) with write
+# access to the GitHub mirror (deploy key), plus github.com in known hosts.
+
+image: golangci/golangci-lint:v2.16.0
+
+definitions:
+  caches:
+    gomod: /go/pkg/mod
+    gobuild: /root/.cache/go-build
+  steps:
+    - step: &check
+        name: Build, unit tests, lint
+        max-time: 10
+        caches:
+          - gomod
+          - gobuild
+        script:
+          - go version
+          - go mod download
+          - go build -v ./...
+          - go vet ./...
+          - go test -cover -timeout=120s ./...
+          - golangci-lint run
+    - step: &mirror
+        name: Mirror to GitHub
+        max-time: 3
+        image: alpine/git:latest
+        clone:
+          depth: full
+        script:
+          - test -n "$GITHUB_MIRROR_URL" || { echo "GITHUB_MIRROR_URL not set, skipping"; exit 0; }
+          - if [ -n "$BITBUCKET_TAG" ]; then git push "$GITHUB_MIRROR_URL" "refs/tags/$BITBUCKET_TAG"; else git push --force "$GITHUB_MIRROR_URL" "HEAD:refs/heads/$BITBUCKET_BRANCH"; fi
+
+pipelines:
+  pull-requests:
+    '**':
+      - step: *check
+  branches:
+    main:
+      - step: *check
+      - step: *mirror
+  tags:
+    'v*':
+      - step: *mirror
