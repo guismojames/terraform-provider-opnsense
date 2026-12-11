@@ -13,4 +13,5 @@ import (
 //go:generate terraform fmt -recursive ../examples/
 
 // Generate the Registry documentation in ../docs from the schema, ../examples and ../templates.
+// tfplugindocs needs HashiCorp Terraform (not OpenTofu) in PATH: see TF_DOCS_BIN_DIR in ../GNUmakefile.
 //go:generate go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs generate --provider-dir .. -provider-name opnsense

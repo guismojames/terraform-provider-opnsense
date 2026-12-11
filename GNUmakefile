@@ -9,8 +9,13 @@ install: build
 lint:
 	golangci-lint run
 
+# tfplugindocs only works with HashiCorp Terraform. When "terraform" in PATH is
+# OpenTofu, point TF_DOCS_BIN_DIR to a directory holding a Terraform binary:
+#   make generate TF_DOCS_BIN_DIR=$HOME/.local/share/hashicorp/terraform/1.17.3
+TF_DOCS_BIN_DIR ?=
+
 generate:
-	cd tools; go generate ./...
+	cd tools; PATH="$(if $(TF_DOCS_BIN_DIR),$(TF_DOCS_BIN_DIR):)$$PATH" go generate ./...
 
 fmt:
 	gofmt -s -w -e .
