@@ -89,8 +89,10 @@ schema, a description or an example, also run `make generate` and include
   firewall without explicit approval from the user: they change real network
   configuration and can cut access.
 - Never read, print or commit credentials, `.env`, `*.tfvars` or `*.tfstate`.
-- **Bitbucket Free constraints**: Git LFS (1 GB quota) is not used and must
-  not be enabled; never commit binaries, `dist/`, archives or large files.
+- **Bitbucket Free constraints**: the whole `open` workspace shares 1 GB of
+  storage (Git history of every repository plus LFS). Git LFS is not used
+  and must not be enabled. Never commit binaries, `dist/`, archives or large files.
+  A file removed later still counts: it stays in the history.
   Build minutes are limited: do not add heavy steps to
   `bitbucket-pipelines.yml`; put matrices in `.github/workflows/`.
 - Do not push, tag or release: maintainers do this.
