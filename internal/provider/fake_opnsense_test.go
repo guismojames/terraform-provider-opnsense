@@ -22,14 +22,16 @@ import (
 type fakeOPNsense struct {
 	mu           sync.Mutex
 	aliases      map[string]map[string]string // UUID -> stored fields (API write format).
+	rules        map[string]map[string]string // UUID -> stored filter rules (API write format).
 	reconfigures int
+	applies      int
 	server       *httptest.Server
 }
 
 func newFakeOPNsense(t *testing.T) *fakeOPNsense {
 	t.Helper()
 
-	f := &fakeOPNsense{aliases: map[string]map[string]string{}}
+	f := &fakeOPNsense{aliases: map[string]map[string]string{}, rules: map[string]map[string]string{}}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)
 
@@ -88,14 +90,6 @@ func optionList(all []string, selected []string) map[string]any {
 	return out
 }
 
-func split(s, sep string) []string {
-	if s == "" {
-		return nil
-	}
-
-	return strings.Split(s, sep)
-}
-
 func (f *fakeOPNsense) serve(w http.ResponseWriter, r *http.Request) {
 	if user, pass, ok := r.BasicAuth(); !ok || user != "key" || pass != "secret" {
 		w.WriteHeader(http.StatusUnauthorized)
@@ -105,6 +99,12 @@ func (f *fakeOPNsense) serve(w http.ResponseWriter, r *http.Request) {
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/firewall/filter/"); ok {
+		writeOPNsense(w, f.serveFilter(w, r, rest))
+
+		return
+	}
 
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/firewall/alias/"), "/")
 	action, arg := parts[0], ""
@@ -149,8 +149,13 @@ func (f *fakeOPNsense) serve(w http.ResponseWriter, r *http.Request) {
 		out = map[string]any{"errorMessage": "Endpoint not found"}
 	}
 
+	writeOPNsense(w, out)
+}
+
+// writeOPNsense writes out with the same encoding as OPNsense:
+// htmlspecialchars($json, ENT_NOQUOTES).
+func writeOPNsense(w http.ResponseWriter, out any) {
 	data, _ := json.Marshal(out)
-	// Same encoding as OPNsense: htmlspecialchars($json, ENT_NOQUOTES).
 	escaped := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(string(data))
 	_, _ = w.Write([]byte(escaped))
 }
@@ -200,8 +205,8 @@ func (f *fakeOPNsense) getItem(id string) map[string]any {
 			"content":     optionList(nil, content),
 			"description": a["description"],
 			"counters":    a["counters"],
-			"proto":       optionList([]string{"IPv4", "IPv6"}, split(a["proto"], ",")),
-			"categories":  optionList(nil, split(a["categories"], ",")),
+			"proto":       optionList([]string{"IPv4", "IPv6"}, splitComma(a["proto"])),
+			"categories":  optionList(nil, splitComma(a["categories"])),
 		}
 	}
 

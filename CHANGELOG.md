@@ -13,6 +13,7 @@ Prefix entries with the resource or data source name when relevant, for example
 
 ### Added
 
+- **New resource:** `opnsense_firewall_filter_rule` (import by UUID).
 - **New resource:** `opnsense_firewall_alias` (import by UUID or by name).
 - Initial provider skeleton (Terraform Plugin Framework, protocol 6).
 - Provider configuration: `uri`, `api_key`, `api_secret`, `insecure`, with

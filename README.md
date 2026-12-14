@@ -14,6 +14,7 @@ through the OPNsense REST API.
 | Resource | Description |
 |---|---|
 | [`opnsense_firewall_alias`](docs/resources/firewall_alias.md) | Firewall aliases (import by UUID or name) |
+| [`opnsense_firewall_filter_rule`](docs/resources/firewall_filter_rule.md) | Firewall filter rules (import by UUID) |
 
 ## Requirements
 

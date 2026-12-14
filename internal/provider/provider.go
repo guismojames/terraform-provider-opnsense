@@ -198,6 +198,7 @@ func (p *OPNsenseProvider) Configure(ctx context.Context, req provider.Configure
 func (p *OPNsenseProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		NewFirewallAliasResource,
+		NewFirewallFilterRuleResource,
 	}
 }
 
