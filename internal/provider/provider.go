@@ -198,6 +198,7 @@ func (p *OPNsenseProvider) Configure(ctx context.Context, req provider.Configure
 func (p *OPNsenseProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		NewFirewallAliasResource,
+		NewFirewallCategoryResource,
 		NewFirewallFilterRuleResource,
 		NewFirewallSourceNATRuleResource,
 		NewFirewallDestinationNATRuleResource,
@@ -206,5 +207,7 @@ func (p *OPNsenseProvider) Resources(_ context.Context) []func() resource.Resour
 
 // DataSources lists the data sources implemented by the provider.
 func (p *OPNsenseProvider) DataSources(_ context.Context) []func() datasource.DataSource {
-	return []func() datasource.DataSource{}
+	return []func() datasource.DataSource{
+		NewFirewallCategoryDataSource,
+	}
 }

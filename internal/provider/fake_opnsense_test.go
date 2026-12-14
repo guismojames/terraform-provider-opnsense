@@ -25,14 +25,17 @@ type fakeOPNsense struct {
 	rules        map[string]map[string]string // UUID -> stored filter rules (API write format).
 	reconfigures int
 	applies      int
-	nat          map[string]*fakeRuleStore // Controller name ("d_nat") -> NAT rules.
+	nat          map[string]*fakeRuleStore    // Controller name ("d_nat") -> NAT rules.
+	categories   map[string]map[string]string // UUID -> firewall category.
 	server       *httptest.Server
 }
 
 func newFakeOPNsense(t *testing.T) *fakeOPNsense {
 	t.Helper()
 
-	f := &fakeOPNsense{aliases: map[string]map[string]string{}, rules: map[string]map[string]string{}, nat: newFakeNATStores()}
+	f := &fakeOPNsense{aliases: map[string]map[string]string{}, rules: map[string]map[string]string{}, nat: newFakeNATStores(),
+		categories: map[string]map[string]string{},
+	}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)
 
@@ -100,6 +103,12 @@ func (f *fakeOPNsense) serve(w http.ResponseWriter, r *http.Request) {
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/firewall/category/"); ok {
+		writeOPNsense(w, f.serveCategory(w, r, rest))
+
+		return
+	}
 
 	for controller, store := range f.nat {
 		if rest, ok := strings.CutPrefix(r.URL.Path, "/api/firewall/"+controller+"/"); ok {
