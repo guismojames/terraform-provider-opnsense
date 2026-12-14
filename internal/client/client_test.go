@@ -378,3 +378,24 @@ func TestSelectedKeys(t *testing.T) {
 		t.Error("expected an error for a non-object")
 	}
 }
+
+func TestHTMLEntities(t *testing.T) {
+	t.Parallel()
+
+	// OPNsense encodes its JSON output with htmlspecialchars(ENT_NOQUOTES).
+	c, _ := newTestClient(t, http.StatusOK, `{"description":"a &amp; b &lt;c&gt; &amp;lt;"}`)
+
+	var out map[string]string
+	if err := c.Get(t.Context(), "core/x/y", &out); err != nil {
+		t.Fatal(err)
+	}
+
+	if want := "a & b <c> &lt;"; out["description"] != want {
+		t.Errorf("description = %q, want %q", out["description"], want)
+	}
+
+	c, _ = newTestClient(t, http.StatusBadRequest, `{"errorMessage":"Cannot delete alias a &amp; b"}`)
+	if err := c.Get(t.Context(), "core/x/y", nil); err == nil || !strings.Contains(err.Error(), "alias a & b") {
+		t.Errorf("unexpected error: %v", err)
+	}
+}

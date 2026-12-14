@@ -22,4 +22,6 @@ Prefix entries with the resource or data source name when relevant, for example
   that report OPNsense validation messages.
 - The provider now checks the `uri` format during configuration.
 
+- The API client decodes the HTML entities OPNsense puts in its JSON output
+  (`&amp;`, `&lt;`, `&gt;`), so values such as descriptions read back unchanged.
 [Unreleased]: https://bitbucket.org/open/terraform-provider-opnsense/commits/

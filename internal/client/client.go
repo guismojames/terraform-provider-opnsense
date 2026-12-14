@@ -28,6 +28,12 @@ const DefaultTimeout = 60 * time.Second
 // maxResponseSize caps the size of a response body read from the API.
 const maxResponseSize = 32 << 20
 
+// htmlUnescaper reverts the htmlspecialchars(ENT_NOQUOTES) encoding OPNsense
+// applies to its whole JSON output, so "a & b" is not read back as
+// "a &amp; b". It works in a single pass, which keeps it exact ("&amp;lt;"
+// becomes "&lt;").
+var htmlUnescaper = strings.NewReplacer("&lt;", "<", "&gt;", ">", "&amp;", "&")
+
 // Config holds the settings used to build a Client.
 type Config struct {
 	// URI is the base URL of the OPNsense instance, for example
@@ -188,6 +194,8 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	if err != nil {
 		return fmt.Errorf("reading OPNsense API response for %s %s: %w", method, path, err)
 	}
+
+	data = []byte(htmlUnescaper.Replace(string(data)))
 
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return newAPIError(method, path, resp.StatusCode, data)
