@@ -13,6 +13,8 @@ Prefix entries with the resource or data source name when relevant, for example
 
 ### Added
 
+- **New resource:** `opnsense_firewall_destination_nat_rule` (port forward, import by UUID).
+- **New resource:** `opnsense_firewall_source_nat_rule` (outbound NAT, import by UUID).
 - **New resource:** `opnsense_firewall_filter_rule` (import by UUID).
 - **New resource:** `opnsense_firewall_alias` (import by UUID or by name).
 - Initial provider skeleton (Terraform Plugin Framework, protocol 6).

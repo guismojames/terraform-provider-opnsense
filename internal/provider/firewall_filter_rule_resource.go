@@ -6,36 +6,22 @@ package provider
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-
-	"github.com/guismojames/terraform-provider-opnsense/internal/client"
 )
 
-// API paths of the firewall filter (rules) controller.
-const (
-	ruleGet   = "firewall/filter/getRule"
-	ruleAdd   = "firewall/filter/addRule"
-	ruleSet   = "firewall/filter/setRule"
-	ruleDel   = "firewall/filter/delRule"
-	ruleApply = "firewall/filter/apply"
-	ruleKey   = "rule"
-)
+// filterRuleEndpoints are the commands of the firewall filter controller.
+var filterRuleEndpoints = ruleEndpoints{controller: "firewall/filter", label: "firewall filter rule"}
 
 var (
 	_ resource.Resource                = &firewallFilterRuleResource{}
@@ -45,11 +31,11 @@ var (
 
 // NewFirewallFilterRuleResource returns the opnsense_firewall_filter_rule resource.
 func NewFirewallFilterRuleResource() resource.Resource {
-	return &firewallFilterRuleResource{}
+	return &firewallFilterRuleResource{core: ruleCore[firewallFilterRuleModel, *firewallFilterRuleModel]{ep: filterRuleEndpoints}}
 }
 
 type firewallFilterRuleResource struct {
-	client *client.Client
+	core ruleCore[firewallFilterRuleModel, *firewallFilterRuleModel]
 }
 
 type firewallFilterRuleModel struct {
@@ -124,6 +110,9 @@ type ruleRead struct {
 	Categories      json.RawMessage `json:"categories"`
 }
 
+func (m *firewallFilterRuleModel) getID() types.String   { return m.ID }
+func (m *firewallFilterRuleModel) setID(id types.String) { m.ID = id }
+
 func (r *firewallFilterRuleResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_firewall_filter_rule"
 }
@@ -142,18 +131,8 @@ func (r *firewallFilterRuleResource) Schema(_ context.Context, _ resource.Schema
 			"~> A wrong rule can cut access to the firewall, including the API used by this provider. " +
 			"Test new rules with `enabled = false` or on a lab first.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				MarkdownDescription: "UUID of the rule.",
-				Computed:            true,
-				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
-			},
-			"sequence": schema.Int64Attribute{
-				MarkdownDescription: "Evaluation order of the rule, from 1 to 999999, lower first. " +
-					"Defaults to the next free sequence number, chosen by the firewall.",
-				Optional:      true,
-				Computed:      true,
-				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
-			},
+			"id":       ruleIDAttribute(),
+			"sequence": ruleSequenceAttribute(),
 			"description": schema.StringAttribute{
 				MarkdownDescription: "Description of the rule. Defaults to an empty string.",
 				Optional:            true,
@@ -282,14 +261,19 @@ func (r *firewallFilterRuleResource) Schema(_ context.Context, _ resource.Schema
 }
 
 func (r *firewallFilterRuleResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	c, diags := clientFromProviderData(req.ProviderData)
-	resp.Diagnostics.Append(diags...)
-	r.client = c
+	r.core.configure(req, resp)
 }
 
 // toAPI builds the addRule/setRule body from a plan. An unknown sequence is
 // left out, so that the firewall picks the next free number.
-func (m *firewallFilterRuleModel) toAPI(ctx context.Context) (ruleWrite, diag.Diagnostics) {
+func (m *firewallFilterRuleModel) toAPI(ctx context.Context) (any, diag.Diagnostics) {
+	body, diags := m.body(ctx)
+
+	return body, diags
+}
+
+// body builds the typed addRule/setRule body.
+func (m *firewallFilterRuleModel) body(ctx context.Context) (ruleWrite, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
 	join := func(set types.Set) string {
@@ -326,9 +310,6 @@ func (m *firewallFilterRuleModel) toAPI(ctx context.Context) (ruleWrite, diag.Di
 
 	return body, diags
 }
-
-// errRuleNotFound is returned when getRule does not return a rule.
-var errRuleNotFound = errors.New("filter rule not found")
 
 // fromAPI fills the model from a getRule answer.
 func (m *firewallFilterRuleModel) fromAPI(ctx context.Context, raw json.RawMessage) error {
@@ -433,153 +414,23 @@ func splitComma(s string) []string {
 	return strings.Split(s, ",")
 }
 
-// read fetches the rule m.ID into m. It returns errRuleNotFound when the
-// rule does not exist.
-func (r *firewallFilterRuleResource) read(ctx context.Context, m *firewallFilterRuleModel) error {
-	raw, err := r.client.GetItem(ctx, ruleGet, m.ID.ValueString())
-	if errors.Is(err, client.ErrNotFound) {
-		return errRuleNotFound
-	}
-
-	if err != nil {
-		return err
-	}
-
-	return m.fromAPI(ctx, raw)
-}
-
 func (r *firewallFilterRuleResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan firewallFilterRuleModel
-
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	body, diags := plan.toAPI(ctx)
-	resp.Diagnostics.Append(diags...)
-
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	uuid, err := r.client.AddItem(ctx, ruleAdd, ruleKey, body)
-	if err != nil {
-		resp.Diagnostics.AddError("Unable to create the firewall filter rule "+plan.Description.String(), err.Error())
-
-		return
-	}
-
-	plan.ID = types.StringValue(uuid)
-	// Save the ID first: the rule exists even if the next calls fail.
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), uuid)...)
-
-	if err := r.read(ctx, &plan); err != nil {
-		resp.Diagnostics.AddError("Unable to read the firewall filter rule "+uuid+" after creating it", err.Error())
-
-		return
-	}
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-
-	if err := r.client.Reconfigure(ctx, ruleApply); err != nil {
-		resp.Diagnostics.AddError("Firewall filter rule created but not applied", err.Error())
-	}
+	r.core.create(ctx, req, resp)
 }
 
 func (r *firewallFilterRuleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var state firewallFilterRuleModel
-
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	err := r.read(ctx, &state)
-	if errors.Is(err, errRuleNotFound) {
-		resp.State.RemoveResource(ctx)
-
-		return
-	}
-
-	if err != nil {
-		resp.Diagnostics.AddError("Unable to read the firewall filter rule "+state.ID.ValueString(), err.Error())
-
-		return
-	}
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	r.core.readResource(ctx, req, resp)
 }
 
 func (r *firewallFilterRuleResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state firewallFilterRuleModel
-
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	plan.ID = state.ID
-
-	body, diags := plan.toAPI(ctx)
-	resp.Diagnostics.Append(diags...)
-
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	if err := r.client.SetItem(ctx, ruleSet, ruleKey, plan.ID.ValueString(), body); err != nil {
-		resp.Diagnostics.AddError("Unable to update the firewall filter rule "+plan.ID.ValueString(), err.Error())
-
-		return
-	}
-
-	if err := r.read(ctx, &plan); err != nil {
-		resp.Diagnostics.AddError("Unable to read the firewall filter rule "+plan.ID.ValueString()+" after updating it", err.Error())
-
-		return
-	}
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-
-	if err := r.client.Reconfigure(ctx, ruleApply); err != nil {
-		resp.Diagnostics.AddError("Firewall filter rule updated but not applied", err.Error())
-	}
+	r.core.update(ctx, req, resp)
 }
 
 func (r *firewallFilterRuleResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state firewallFilterRuleModel
-
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	err := r.client.DelItem(ctx, ruleDel, state.ID.ValueString())
-	if err != nil && !errors.Is(err, client.ErrNotFound) {
-		resp.Diagnostics.AddError("Unable to delete the firewall filter rule "+state.ID.ValueString(), err.Error())
-
-		return
-	}
-
-	if err := r.client.Reconfigure(ctx, ruleApply); err != nil {
-		resp.Diagnostics.AddError("Firewall filter rule deleted but the change was not applied", err.Error())
-	}
+	r.core.delete(ctx, req, resp)
 }
 
 // ImportState accepts the rule UUID: rules have no unique name.
 func (r *firewallFilterRuleResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	if !uuidPattern.MatchString(req.ID) {
-		resp.Diagnostics.AddError(
-			"Invalid firewall filter rule ID",
-			fmt.Sprintf("Expected the rule UUID, got %q. Find it with the firewall/filter/searchRule API "+
-				"or in the rule edit dialog of the web interface.", req.ID),
-		)
-
-		return
-	}
-
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
+	r.core.importState(ctx, req, resp)
 }

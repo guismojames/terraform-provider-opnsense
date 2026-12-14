@@ -15,6 +15,8 @@ through the OPNsense REST API.
 |---|---|
 | [`opnsense_firewall_alias`](docs/resources/firewall_alias.md) | Firewall aliases (import by UUID or name) |
 | [`opnsense_firewall_filter_rule`](docs/resources/firewall_filter_rule.md) | Firewall filter rules (import by UUID) |
+| [`opnsense_firewall_source_nat_rule`](docs/resources/firewall_source_nat_rule.md) | Outbound (source) NAT rules (import by UUID) |
+| [`opnsense_firewall_destination_nat_rule`](docs/resources/firewall_destination_nat_rule.md) | Destination NAT rules, port forwards (import by UUID) |
 
 ## Requirements
 

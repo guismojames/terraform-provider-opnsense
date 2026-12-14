@@ -46,7 +46,7 @@ func TestFirewallFilterRuleModelToAPI(t *testing.T) {
 		Categories:      emptyStringSet(),
 	}
 
-	got, diags := m.toAPI(ctx)
+	got, diags := m.body(ctx)
 	if diags.HasError() {
 		t.Fatal(diags)
 	}
@@ -67,7 +67,7 @@ func TestFirewallFilterRuleModelToAPI(t *testing.T) {
 	}
 
 	m.Sequence = types.Int64Value(100)
-	if got, _ := m.toAPI(ctx); got.Sequence != "100" {
+	if got, _ := m.body(ctx); got.Sequence != "100" {
 		t.Errorf("sequence = %q, want 100", got.Sequence)
 	}
 }

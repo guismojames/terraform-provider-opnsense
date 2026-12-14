@@ -199,6 +199,8 @@ func (p *OPNsenseProvider) Resources(_ context.Context) []func() resource.Resour
 	return []func() resource.Resource{
 		NewFirewallAliasResource,
 		NewFirewallFilterRuleResource,
+		NewFirewallSourceNATRuleResource,
+		NewFirewallDestinationNATRuleResource,
 	}
 }
 
