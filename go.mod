@@ -1,4 +1,4 @@
-module github.com/changeme/terraform-provider-opnsense
+module github.com/guismojames/terraform-provider-opnsense
 
 go 1.25.8
 

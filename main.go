@@ -10,7 +10,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 
-	"github.com/changeme/terraform-provider-opnsense/internal/provider"
+	"github.com/guismojames/terraform-provider-opnsense/internal/provider"
 )
 
 // version is set by GoReleaser at build time (see .goreleaser.yml).
@@ -24,7 +24,7 @@ func main() {
 
 	opts := providerserver.ServeOpts{
 		// Must match the published registry address of the provider.
-		Address: "registry.terraform.io/changeme/opnsense",
+		Address: "registry.terraform.io/guismojames/opnsense",
 		Debug:   debug,
 	}
 

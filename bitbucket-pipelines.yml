@@ -6,7 +6,7 @@
 # No artifacts or caches bigger than needed; no acceptance tests here.
 #
 # Required repository variables (Repository settings > Pipelines):
-#   GITHUB_MIRROR_URL  e.g. git@github.com:changeme/terraform-provider-opnsense.git
+#   GITHUB_MIRROR_URL  e.g. git@github.com:guismojames/terraform-provider-opnsense.git
 # Required SSH key (Repository settings > Pipelines > SSH keys) with write
 # access to the GitHub mirror (deploy key), plus github.com in known hosts.
 

@@ -23,7 +23,7 @@ through the OPNsense REST API.
 terraform {
   required_providers {
     opnsense = {
-      source = "changeme/opnsense"
+      source = "guismojames/opnsense"
     }
   }
 }
@@ -71,7 +71,7 @@ configuration (`~/.terraformrc` or `~/.tofurc`):
 ```hcl
 provider_installation {
   dev_overrides {
-    "changeme/opnsense" = "/home/<you>/go/bin"
+    "guismojames/opnsense" = "/home/<you>/go/bin"
   }
   direct {}
 }
@@ -82,7 +82,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow.
 ## Repositories
 
 - Source of truth and contributions: <https://bitbucket.org/open/terraform-provider-opnsense>
-- Read-only mirror used for registry releases: `github.com/changeme/terraform-provider-opnsense`
+- Read-only mirror used for registry releases: `github.com/guismojames/terraform-provider-opnsense`
 
 ## License
 

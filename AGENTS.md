@@ -10,11 +10,11 @@ Terraform / OpenTofu provider for OPNsense, written in Go with the
 (`terraform-plugin-sdk/v2`) must not be used: `.golangci.yml` (depguard)
 rejects it.
 
-- Registry address: `registry.terraform.io/changeme/opnsense` (`main.go`).
-- Go module: `github.com/changeme/terraform-provider-opnsense`.
-- `changeme` is a placeholder namespace: replace it everywhere at once
-  (`grep -rn changeme`), never partially.
-- Companion project: the `changeme.opnsense` Ansible collection. Keep the
+- Registry address: `registry.terraform.io/guismojames/opnsense` (`main.go`).
+- Go module: `github.com/guismojames/terraform-provider-opnsense`.
+- `guismojames` is the current namespace (personal GitHub account). If it
+  changes, replace it everywhere at once (`grep -rn guismojames`), never partially.
+- Companion project: the `guismojames.opnsense` Ansible collection. Keep the
   `OPNSENSE_URI`, `OPNSENSE_API_KEY`, `OPNSENSE_API_SECRET`,
   `OPNSENSE_INSECURE` variables and naming consistent with it.
 
