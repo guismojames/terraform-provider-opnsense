@@ -6,8 +6,14 @@ Manage [OPNsense](https://opnsense.org/) firewalls as code with
 [Terraform](https://www.terraform.io/) or [OpenTofu](https://opentofu.org/),
 through the OPNsense REST API.
 
-> **Status: early development.** No resource or data source is available yet,
-> and the configuration interface may change before `v1.0.0`.
+> **Status: early development.** The configuration interface may change before
+> `v1.0.0`.
+
+## Resources
+
+| Resource | Description |
+|---|---|
+| [`opnsense_firewall_alias`](docs/resources/firewall_alias.md) | Firewall aliases (import by UUID or name) |
 
 ## Requirements
 

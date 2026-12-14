@@ -14,6 +14,11 @@ lint:
 #   make generate TF_DOCS_BIN_DIR=$HOME/.local/share/hashicorp/terraform/1.17.3
 TF_DOCS_BIN_DIR ?=
 
+# terraform-plugin-testing (lifecycle tests against a fake API, acceptance
+# tests) needs HashiCorp Terraform too: reuse the same binary when available.
+TF_ACC_TERRAFORM_PATH ?= $(if $(TF_DOCS_BIN_DIR),$(TF_DOCS_BIN_DIR)/terraform)
+export TF_ACC_TERRAFORM_PATH
+
 generate:
 	cd tools; PATH="$(if $(TF_DOCS_BIN_DIR),$(TF_DOCS_BIN_DIR):)$$PATH" go generate ./...
 
@@ -24,7 +29,8 @@ tidy:
 	go mod tidy
 	cd tools; go mod tidy
 
-# Unit tests only: never talk to a real firewall.
+# Unit tests only: never talk to a real firewall. Lifecycle tests run against
+# an in-memory fake API and are skipped without a HashiCorp Terraform binary.
 test:
 	go test -v -cover -timeout=120s -parallel=10 ./...
 

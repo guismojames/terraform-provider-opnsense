@@ -13,6 +13,7 @@ Prefix entries with the resource or data source name when relevant, for example
 
 ### Added
 
+- **New resource:** `opnsense_firewall_alias` (import by UUID or by name).
 - Initial provider skeleton (Terraform Plugin Framework, protocol 6).
 - Provider configuration: `uri`, `api_key`, `api_secret`, `insecure`, with
   `OPNSENSE_*` environment variable fallbacks.
@@ -21,7 +22,7 @@ Prefix entries with the resource or data source name when relevant, for example
   `addItem`, `setItem`, `delItem` and `reconfigure` endpoints, and errors
   that report OPNsense validation messages.
 - The provider now checks the `uri` format during configuration.
-
 - The API client decodes the HTML entities OPNsense puts in its JSON output
   (`&amp;`, `&lt;`, `&gt;`), so values such as descriptions read back unchanged.
+
 [Unreleased]: https://bitbucket.org/open/terraform-provider-opnsense/commits/

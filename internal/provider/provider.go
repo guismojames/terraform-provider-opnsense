@@ -196,7 +196,9 @@ func (p *OPNsenseProvider) Configure(ctx context.Context, req provider.Configure
 
 // Resources lists the resources implemented by the provider.
 func (p *OPNsenseProvider) Resources(_ context.Context) []func() resource.Resource {
-	return []func() resource.Resource{}
+	return []func() resource.Resource{
+		NewFirewallAliasResource,
+	}
 }
 
 // DataSources lists the data sources implemented by the provider.
