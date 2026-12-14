@@ -386,3 +386,154 @@ resource "opnsense_firewall_destination_nat_rule" "test" {
 		},
 	})
 }
+
+func TestFirewallOneToOneNATRuleModel(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	raw := json.RawMessage(`{"sequence": "100", "description": "site", "enabled": "1", "log": "0",
+		"interface": {"wan": {"value": "WAN", "selected": 0}, "enc0": {"value": "IPsec", "selected": 1}},
+		"type": {"binat": {"value": "BINAT", "selected": 1}, "nat": {"value": "NAT", "selected": 0}},
+		"source_net": "10.0.0.0/24", "source_not": "0", "destination_net": "any", "destination_not": "0",
+		"external": "192.0.2.0", "natreflection": {"": {"value": "Default", "selected": 1}},
+		"categories": {"5f1b": {"value": "TMP-NAV", "selected": 1}}}`)
+
+	var m firewallOneToOneNATRuleModel
+	if err := m.fromAPI(ctx, raw); err != nil {
+		t.Fatal(err)
+	}
+
+	if m.Interface.ValueString() != "enc0" || m.Type.ValueString() != "binat" || m.External.ValueString() != "192.0.2.0" ||
+		m.NATReflection.ValueString() != "" || len(m.Categories.Elements()) != 1 {
+		t.Errorf("unexpected values: %+v", m)
+	}
+
+	body, _ := m.body(ctx)
+	if body.Interface != "enc0" || body.SourceNet != "10.0.0.0/24" || body.Categories != "5f1b" || body.Sequence != "100" {
+		t.Errorf("unexpected body: %+v", body)
+	}
+}
+
+// TestFirewallOneToOneNATRuleResource runs the full lifecycle against the fake API.
+func TestFirewallOneToOneNATRuleResource(t *testing.T) {
+	skipWithoutTerraform(t)
+
+	fake := newFakeOPNsense(t)
+	category := fake.addCategory("TMP-NAV", "")
+	const addr = "opnsense_firewall_one_to_one_nat_rule.test"
+
+	config := func(body string) string {
+		return fake.providerConfig() + fmt.Sprintf(`
+resource "opnsense_firewall_one_to_one_nat_rule" "test" {
+  interface  = "opt1"
+  source_net = "10.0.0.0/24"
+%s
+}
+`, body)
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy: func(*terraform.State) error {
+			if n := fake.natRuleCount("one_to_one"); n != 0 {
+				return fmt.Errorf("%d rule(s) left after destroy", n)
+			}
+
+			return nil
+		},
+		Steps: []resource.TestStep{
+			{
+				Config: config(`  external = "192.0.2.0"`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrSet(addr, "id"),
+					resource.TestCheckResourceAttr(addr, "sequence", "100"),
+					resource.TestCheckResourceAttr(addr, "type", "binat"),
+					resource.TestCheckResourceAttr(addr, "destination_net", "any"),
+					resource.TestCheckResourceAttr(addr, "nat_reflection", ""),
+					resource.TestCheckResourceAttr(addr, "categories.#", "0"),
+				),
+			},
+			{
+				ResourceName:      addr,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config: config(fmt.Sprintf(`
+  external        = "198.51.100.0"
+  type            = "nat"
+  destination_net = "203.0.113.0/24"
+  nat_reflection  = "disable"
+  log             = true
+  description     = "Site & <NAV>"
+  categories      = [%q]
+`, category)),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(addr, "external", "198.51.100.0"),
+					resource.TestCheckResourceAttr(addr, "type", "nat"),
+					resource.TestCheckResourceAttr(addr, "nat_reflection", "disable"),
+					resource.TestCheckTypeSetElemAttr(addr, "categories.*", category),
+					resource.TestCheckResourceAttr(addr, "description", "Site & <NAV>"),
+				),
+			},
+			{
+				Config:      config(`  external = "192.0.2.0,192.0.2.1"`),
+				ExpectError: regexp.MustCompile(`rule\.external:\s+Please\s+specify`),
+			},
+		},
+	})
+
+	if fake.nat["one_to_one"].applies == 0 {
+		t.Error("apply was never called")
+	}
+}
+
+// TestAccFirewallOneToOneNATRuleResource runs against the real OPNsense
+// instance of the OPNSENSE_* variables (TF_ACC=1, make testacc). The rule,
+// described tfacc_<random>, is created disabled on wan and maps
+// documentation addresses only (192.0.2.10 to 198.51.100.10, RFC 5737): it
+// cannot translate real traffic.
+func TestAccFirewallOneToOneNATRuleResource(t *testing.T) {
+	description := "tfacc_" + acctest.RandStringFromCharSet(8, acctest.CharSetAlphaNum)
+	const addr = "opnsense_firewall_one_to_one_nat_rule.test"
+
+	config := func(enabled bool, typ string) string {
+		return fmt.Sprintf(`
+resource "opnsense_firewall_one_to_one_nat_rule" "test" {
+  description = %q
+  enabled     = %t
+  interface   = "wan"
+  type        = %q
+  source_net  = "192.0.2.10"
+  external    = "198.51.100.10"
+}
+`, description, enabled, typ)
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: config(false, "binat"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrSet(addr, "id"),
+					resource.TestCheckResourceAttrSet(addr, "sequence"),
+					resource.TestCheckResourceAttr(addr, "enabled", "false"),
+				),
+			},
+			{
+				ResourceName:      addr,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config: config(true, "nat"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(addr, "enabled", "true"),
+					resource.TestCheckResourceAttr(addr, "type", "nat"),
+				),
+			},
+		},
+	})
+}

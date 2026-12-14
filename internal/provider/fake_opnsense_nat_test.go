@@ -71,6 +71,29 @@ func newFakeNATStores() map[string]*fakeRuleStore {
 				return out
 			},
 		}},
+		"one_to_one": {rules: map[string]map[string]string{}, spec: fakeRuleSpec{
+			defaults: map[string]string{
+				"enabled": "1", "log": "0", "interface": "wan", "type": "binat", "source_not": "0",
+				"destination_net": "any", "destination_not": "0", "natreflection": "",
+			},
+			options: map[string][]string{
+				"interface": fakeInterfaces, "type": {"binat", "nat"}, "natreflection": {"", "enable", "disable"},
+				"categories": nil,
+			},
+			multi: map[string]bool{"categories": true},
+			validate: func(rule map[string]string) map[string]string {
+				out := map[string]string{}
+				if rule["source_net"] == "" {
+					out["rule.source_net"] = "This field is required."
+				}
+
+				if rule["external"] == "" || strings.ContainsAny(rule["external"], ",") {
+					out["rule.external"] = "Please specify a valid network segment or IP address."
+				}
+
+				return out
+			},
+		}},
 		"d_nat": {rules: map[string]map[string]string{}, spec: fakeRuleSpec{
 			defaults: map[string]string{
 				"disabled": "0", "nordr": "0", "source.not": "0", "destination.not": "0", "log": "0",

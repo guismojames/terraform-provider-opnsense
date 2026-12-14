@@ -16,6 +16,7 @@ Prefix entries with the resource or data source name when relevant, for example
 - **New resource:** `opnsense_firewall_category` (import by UUID or by name).
 - **New data source:** `opnsense_firewall_category` (look up a category by name).
 - **New resource:** `opnsense_firewall_destination_nat_rule` (port forward, import by UUID).
+- **New resource:** `opnsense_firewall_one_to_one_nat_rule` (one-to-one NAT, import by UUID).
 - **New resource:** `opnsense_firewall_source_nat_rule` (outbound NAT, import by UUID).
 - **New resource:** `opnsense_firewall_filter_rule` (import by UUID).
 - **New resource:** `opnsense_firewall_alias` (import by UUID or by name).

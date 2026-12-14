@@ -202,6 +202,7 @@ func (p *OPNsenseProvider) Resources(_ context.Context) []func() resource.Resour
 		NewFirewallFilterRuleResource,
 		NewFirewallSourceNATRuleResource,
 		NewFirewallDestinationNATRuleResource,
+		NewFirewallOneToOneNATRuleResource,
 	}
 }
 
