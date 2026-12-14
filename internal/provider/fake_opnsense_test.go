@@ -9,8 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 	"sync"
@@ -221,25 +219,4 @@ func (f *fakeOPNsense) getItem(id string) map[string]any {
 	}
 
 	return map[string]any{"alias": item}
-}
-
-// skipWithoutTerraform skips tests that need a HashiCorp Terraform binary:
-// terraform-plugin-testing does not work with OpenTofu. Point
-// TF_ACC_TERRAFORM_PATH to a Terraform binary when "terraform" is OpenTofu.
-func skipWithoutTerraform(t *testing.T) {
-	t.Helper()
-
-	if os.Getenv("TF_ACC_TERRAFORM_PATH") != "" {
-		return
-	}
-
-	bin, err := exec.LookPath("terraform")
-	if err != nil {
-		t.Skip("no terraform binary in PATH and TF_ACC_TERRAFORM_PATH not set")
-	}
-
-	out, err := exec.CommandContext(t.Context(), bin, "version").Output()
-	if err != nil || strings.Contains(string(out), "OpenTofu") {
-		t.Skip("\"terraform\" in PATH is not HashiCorp Terraform: set TF_ACC_TERRAFORM_PATH")
-	}
 }

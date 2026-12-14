@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"reflect"
 	"regexp"
 	"testing"
@@ -218,16 +217,4 @@ resource "opnsense_firewall_alias" "test" {
   enabled     = %t
 }
 `, name, content, description, enabled)
-}
-
-// testAccPreCheck fails acceptance tests early when the OPNSENSE_*
-// connection variables are missing.
-func testAccPreCheck(t *testing.T) {
-	t.Helper()
-
-	for _, name := range []string{EnvURI, EnvAPIKey, EnvAPISecret} {
-		if os.Getenv(name) == "" {
-			t.Fatalf("%s must be set for acceptance tests", name)
-		}
-	}
 }
