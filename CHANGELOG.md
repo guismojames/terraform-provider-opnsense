@@ -16,5 +16,10 @@ Prefix entries with the resource or data source name when relevant, for example
 - Initial provider skeleton (Terraform Plugin Framework, protocol 6).
 - Provider configuration: `uri`, `api_key`, `api_secret`, `insecure`, with
   `OPNSENSE_*` environment variable fallbacks.
+- OPNsense REST API client (`internal/client`): HTTP Basic authentication,
+  TLS verification switch, helpers for the `searchItem`, `getItem`,
+  `addItem`, `setItem`, `delItem` and `reconfigure` endpoints, and errors
+  that report OPNsense validation messages.
+- The provider now checks the `uri` format during configuration.
 
 [Unreleased]: https://bitbucket.org/open/terraform-provider-opnsense/commits/

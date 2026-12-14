@@ -15,6 +15,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/guismojames/terraform-provider-opnsense/internal/client"
 )
 
 // Environment variables used as fallback for the provider configuration.
@@ -42,15 +44,6 @@ type OPNsenseProviderModel struct {
 	APIKey    types.String `tfsdk:"api_key"`
 	APISecret types.String `tfsdk:"api_secret"`
 	Insecure  types.Bool   `tfsdk:"insecure"`
-}
-
-// ProviderData is the resolved configuration handed to resources and data
-// sources through their Configure method.
-type ProviderData struct {
-	URI       string
-	APIKey    string
-	APISecret string
-	Insecure  bool
 }
 
 // New returns a constructor for the provider, as expected by providerserver.
@@ -98,7 +91,8 @@ func (p *OPNsenseProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 }
 
 // Configure resolves the provider configuration (attributes first, then
-// environment variables) and shares it with resources and data sources.
+// environment variables), builds the API client and shares it with resources
+// and data sources: their Configure method receives a *client.Client.
 func (p *OPNsenseProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
 	var cfg OPNsenseProviderModel
 
@@ -179,15 +173,25 @@ func (p *OPNsenseProvider) Configure(ctx context.Context, req provider.Configure
 		return
 	}
 
-	data := &ProviderData{
+	apiClient, err := client.New(client.Config{
 		URI:       resolved["uri"],
 		APIKey:    resolved["api_key"],
 		APISecret: resolved["api_secret"],
 		Insecure:  insecure,
+		UserAgent: "terraform-provider-opnsense/" + p.version,
+	})
+	if err != nil {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("uri"),
+			"Invalid OPNsense provider configuration",
+			err.Error(),
+		)
+
+		return
 	}
 
-	resp.DataSourceData = data
-	resp.ResourceData = data
+	resp.DataSourceData = apiClient
+	resp.ResourceData = apiClient
 }
 
 // Resources lists the resources implemented by the provider.
