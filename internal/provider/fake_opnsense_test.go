@@ -29,7 +29,10 @@ type fakeOPNsense struct {
 	nat          map[string]*fakeRuleStore    // Controller name ("d_nat") -> NAT rules.
 	categories   map[string]map[string]string // UUID -> firewall category.
 	ipsec        *fakeIPsec
-	server       *httptest.Server
+	routes       *fakeRuleStore
+	// routeReconfigures counts the routes/routes/reconfigure calls.
+	routeReconfigures int
+	server            *httptest.Server
 }
 
 func newFakeOPNsense(t *testing.T) *fakeOPNsense {
@@ -37,6 +40,7 @@ func newFakeOPNsense(t *testing.T) *fakeOPNsense {
 
 	f := &fakeOPNsense{aliases: map[string]map[string]string{}, rules: map[string]map[string]string{}, nat: newFakeNATStores(),
 		categories: map[string]map[string]string{}, ipsec: newFakeIPsec(),
+		routes: newFakeRoutes(),
 	}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)
@@ -123,6 +127,12 @@ func (f *fakeOPNsense) serve(w http.ResponseWriter, r *http.Request) {
 
 	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/ipsec/"); ok {
 		writeOPNsense(w, f.ipsec.serve(w, r, rest))
+
+		return
+	}
+
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/routes/routes/"); ok {
+		writeOPNsense(w, f.serveRoutes(w, r, rest))
 
 		return
 	}

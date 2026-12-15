@@ -208,6 +208,7 @@ func (p *OPNsenseProvider) Resources(_ context.Context) []func() resource.Resour
 		NewIPsecConnectionRemoteResource,
 		NewIPsecConnectionChildResource,
 		NewIPsecPreSharedKeyResource,
+		NewStaticRouteResource,
 	}
 }
 
