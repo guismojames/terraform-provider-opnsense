@@ -13,6 +13,7 @@ Thank you for your interest in this provider! Contributions of all kinds are wel
 1. Install Go (version from [go.mod](go.mod)), Terraform or OpenTofu, and
    [golangci-lint](https://golangci-lint.run/) v2.
 2. Clone the repository and run `make build`.
+3. Read [ARCHITECTURE.md](ARCHITECTURE.md) for how the provider is built.
 
 ## Workflow
 
