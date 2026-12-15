@@ -441,6 +441,70 @@ func TestReconfigureSerialized(t *testing.T) {
 	}
 }
 
+func TestReconfigureServiceStatus(t *testing.T) {
+	t.Parallel()
+
+	for status, wantErr := range map[string]bool{"disabled": false, "stopped": true, "running": true} {
+		t.Run(status, func(t *testing.T) {
+			t.Parallel()
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+
+				if r.URL.Path == "/api/netsnmp/service/status" {
+					_, _ = fmt.Fprintf(w, `{"status":%q,"widget":{}}`, status)
+
+					return
+				}
+
+				_, _ = fmt.Fprint(w, `{"status":"failed"}`)
+			}))
+			t.Cleanup(srv.Close)
+
+			c, err := New(Config{URI: srv.URL, APIKey: "key", APISecret: "secret"})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			err = c.ReconfigureService(t.Context(), "netsnmp/service/reconfigure", "netsnmp/service/status")
+			if (err != nil) != wantErr {
+				t.Errorf("ReconfigureService error = %v, want error %t", err, wantErr)
+			}
+		})
+	}
+}
+
+func TestSettings(t *testing.T) {
+	t.Parallel()
+
+	c, _ := newTestClient(t, http.StatusOK, `{"general":{"enabled":"1","syslocation":"a &amp; b"}}`)
+
+	raw, err := c.GetSettings(t.Context(), "netsnmp/general/get")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := `{"enabled":"1","syslocation":"a & b"}`; string(raw) != want {
+		t.Errorf("GetSettings = %s, want %s", raw, want)
+	}
+
+	c, rec := newTestClient(t, http.StatusOK, `{"result":"saved"}`)
+	if err := c.SetSettings(t.Context(), "netsnmp/general/set", "general", map[string]string{"syslocation": "x"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if want := `{"general":{"syslocation":"x"}}`; rec.Body != want {
+		t.Errorf("SetSettings body = %s, want %s", rec.Body, want)
+	}
+
+	c, _ = newTestClient(t, http.StatusOK, `{"result":"failed","validations":{"general.listen":"Invalid"}}`)
+
+	var verr *ValidationError
+	if err := c.SetSettings(t.Context(), "netsnmp/general/set", "general", map[string]string{}); !errors.As(err, &verr) {
+		t.Errorf("expected a ValidationError, got %v", err)
+	}
+}
+
 func TestSelectedKeys(t *testing.T) {
 	t.Parallel()
 

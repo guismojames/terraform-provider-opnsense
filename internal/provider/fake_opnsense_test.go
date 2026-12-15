@@ -31,6 +31,7 @@ type fakeOPNsense struct {
 	ipsec        *fakeIPsec
 	routes       *fakeRuleStore
 	gateways     *fakeRuleStore
+	netsnmp      *fakeNetsnmp
 	// gatewayReconfigures counts the routing/settings/reconfigure calls.
 	gatewayReconfigures int
 	// routeReconfigures counts the routes/routes/reconfigure calls.
@@ -44,6 +45,7 @@ func newFakeOPNsense(t *testing.T) *fakeOPNsense {
 	f := &fakeOPNsense{aliases: map[string]map[string]string{}, rules: map[string]map[string]string{}, nat: newFakeNATStores(),
 		categories: map[string]map[string]string{}, ipsec: newFakeIPsec(),
 		routes: newFakeRoutes(), gateways: newFakeGateways(),
+		netsnmp: newFakeNetsnmp(),
 	}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)
@@ -133,6 +135,12 @@ func (f *fakeOPNsense) serve(w http.ResponseWriter, r *http.Request) {
 
 	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/ipsec/"); ok {
 		writeOPNsense(w, f.ipsec.serve(w, r, rest))
+
+		return
+	}
+
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/netsnmp/"); ok {
+		writeOPNsense(w, f.netsnmp.serve(w, r, rest))
 
 		return
 	}

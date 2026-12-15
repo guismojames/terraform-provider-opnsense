@@ -26,6 +26,8 @@ through the OPNsense REST API.
 | [`opnsense_ipsec_pre_shared_key`](docs/resources/ipsec_pre_shared_key.md) | IPsec pre-shared keys (import by UUID) |
 | [`opnsense_routes_static_route`](docs/resources/routes_static_route.md) | Static routes (import by UUID) |
 | [`opnsense_routing_gateway`](docs/resources/routing_gateway.md) | Gateways (import by UUID or name) |
+| [`opnsense_netsnmp_general`](docs/resources/netsnmp_general.md) | Net-SNMP settings, plugin `os-net-snmp` |
+| [`opnsense_netsnmp_user`](docs/resources/netsnmp_user.md) | Net-SNMP SNMPv3 users, plugin `os-net-snmp` (import by UUID) |
 
 ## Data sources
 

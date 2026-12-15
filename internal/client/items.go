@@ -212,8 +212,11 @@ func (c *Client) Reconfigure(ctx context.Context, path string) error {
 // ReconfigureService applies the saved configuration of a service that can be
 // disabled, such as IPsec: when it is disabled, OPNsense still generates its
 // configuration but reports "failed" because stopping the stopped service
-// fails. enabledPath returns {"enabled": true|false}; a failed reconfigure of
-// a disabled service is therefore not an error.
+// fails. enabledPath tells whether the service is enabled: it returns
+// {"enabled": true|false} (ipsec/connections/isEnabled) or the
+// {"status": "disabled"|"running"|...} of a service controller
+// (netsnmp/service/status). A failed reconfigure of a disabled service is
+// therefore not an error.
 func (c *Client) ReconfigureService(ctx context.Context, path, enabledPath string) error {
 	err := c.Reconfigure(ctx, path)
 
@@ -223,14 +226,53 @@ func (c *Client) ReconfigureService(ctx context.Context, path, enabledPath strin
 	}
 
 	var state struct {
-		Enabled bool `json:"enabled"`
+		Enabled *bool  `json:"enabled"`
+		Status  string `json:"status"`
 	}
 
-	if getErr := c.Get(ctx, enabledPath, &state); getErr != nil || state.Enabled {
+	if getErr := c.Get(ctx, enabledPath, &state); getErr != nil {
 		return err
 	}
 
-	return nil
+	if (state.Enabled != nil && !*state.Enabled) || state.Status == "disabled" {
+		return nil
+	}
+
+	return err
+}
+
+// GetSettings returns the settings object of a controller without items, for
+// example GetSettings(ctx, "netsnmp/general/get"), unwrapped from its
+// single-key envelope ({"general": {...}}).
+func (c *Client) GetSettings(ctx context.Context, path string) (json.RawMessage, error) {
+	var envelope map[string]json.RawMessage
+	if err := c.Get(ctx, path, &envelope); err != nil {
+		return nil, err
+	}
+
+	if len(envelope) != 1 {
+		return nil, &APIError{
+			Method:     http.MethodGet,
+			Path:       path,
+			StatusCode: http.StatusOK,
+			Message:    "expected a single-key object",
+		}
+	}
+
+	for _, settings := range envelope {
+		return settings, nil
+	}
+
+	return nil, nil // Unreachable.
+}
+
+// SetSettings saves the settings object of a controller, sent as
+// {key: settings}, for example SetSettings(ctx, "netsnmp/general/set",
+// "general", ...). Fields left out of settings keep their value.
+func (c *Client) SetSettings(ctx context.Context, path, key string, settings any) error {
+	_, err := c.save(ctx, path, key, settings)
+
+	return err
 }
 
 // SelectedKeys returns, in API order, the keys of an OPNsense option list

@@ -210,6 +210,8 @@ func (p *OPNsenseProvider) Resources(_ context.Context) []func() resource.Resour
 		NewIPsecPreSharedKeyResource,
 		NewStaticRouteResource,
 		NewGatewayResource,
+		NewNetsnmpGeneralResource,
+		NewNetsnmpUserResource,
 	}
 }
 
