@@ -36,4 +36,9 @@ Prefix entries with the resource or data source name when relevant, for example
 - The API client decodes the HTML entities OPNsense puts in its JSON output
   (`&amp;`, `&lt;`, `&gt;`), so values such as descriptions read back unchanged.
 
+### Fixed
+
+- The changes of resources applied in parallel no longer restart a service twice at once: the apply
+  calls of each service are serialized (a concurrent restart could fail to start snmpd).
+
 [Unreleased]: https://bitbucket.org/open/terraform-provider-opnsense/commits/

@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Helpers for the CRUD endpoints that most OPNsense controllers share
@@ -164,9 +165,24 @@ func (c *Client) DelItem(ctx context.Context, path, uuid string) error {
 	}
 }
 
+// applyLock returns the mutex serializing the apply calls of path.
+func (c *Client) applyLock(path string) *sync.Mutex {
+	lock, _ := c.applyLocks.LoadOrStore(path, &sync.Mutex{})
+	mu, _ := lock.(*sync.Mutex) // Only *sync.Mutex values are stored.
+
+	return mu
+}
+
 // Reconfigure applies the saved configuration of a service, for example
 // Reconfigure(ctx, "firewall/alias/reconfigure").
+//
+// Terraform creates independent resources in parallel; two concurrent
+// reconfigure calls of a service that restarts (stop, then start) make one
+// of the starts fail. The calls of each path are therefore serialized.
 func (c *Client) Reconfigure(ctx context.Context, path string) error {
+	c.applyLock(path).Lock()
+	defer c.applyLock(path).Unlock()
+
 	var resp struct {
 		Status    string `json:"status"`
 		StatusMsg string `json:"status_msg"`

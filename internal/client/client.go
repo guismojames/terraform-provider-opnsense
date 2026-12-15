@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -60,6 +61,8 @@ type Client struct {
 	apiSecret string
 	userAgent string
 	http      *http.Client
+	// applyLocks serializes the apply calls of each path (see Reconfigure).
+	applyLocks sync.Map // Path -> *sync.Mutex.
 }
 
 // New validates cfg and returns a Client. It does not contact the API.

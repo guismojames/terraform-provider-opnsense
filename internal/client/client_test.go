@@ -12,7 +12,10 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const (
@@ -395,6 +398,46 @@ func TestReconfigureService(t *testing.T) {
 				t.Errorf("the error should carry status_msg: %s", err)
 			}
 		})
+	}
+}
+
+// TestReconfigureSerialized checks that concurrent apply calls of one path do
+// not overlap: OPNsense fails to start a service restarted twice at once.
+func TestReconfigureSerialized(t *testing.T) {
+	t.Parallel()
+
+	var running, overlaps atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if running.Add(1) > 1 {
+			overlaps.Add(1)
+		}
+
+		time.Sleep(20 * time.Millisecond)
+		running.Add(-1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"status":"ok"}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	c, err := New(Config{URI: srv.URL, APIKey: "key", APISecret: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Go(func() {
+			if err := c.Reconfigure(t.Context(), "netsnmp/service/reconfigure"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+
+	wg.Wait()
+
+	if n := overlaps.Load(); n != 0 {
+		t.Errorf("%d reconfigure call(s) overlapped", n)
 	}
 }
 
