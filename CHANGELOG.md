@@ -17,6 +17,7 @@ Prefix entries with the resource or data source name when relevant, for example
   `opnsense_ipsec_connection_remote`, `opnsense_ipsec_connection_child` and
   `opnsense_ipsec_pre_shared_key` (IPsec connections, import by UUID).
 - **New resource:** `opnsense_routes_static_route` (static routes, import by UUID).
+- **New resource:** `opnsense_routing_gateway` (gateways, import by UUID or name).
 - **New resource:** `opnsense_firewall_category` (import by UUID or by name).
 - **New data source:** `opnsense_firewall_category` (look up a category by name).
 - **New resource:** `opnsense_firewall_destination_nat_rule` (port forward, import by UUID).

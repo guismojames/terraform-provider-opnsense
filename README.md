@@ -25,6 +25,7 @@ through the OPNsense REST API.
 | [`opnsense_ipsec_connection_child`](docs/resources/ipsec_connection_child.md) | Children of an IPsec connection, ESP phase 2 (import by UUID) |
 | [`opnsense_ipsec_pre_shared_key`](docs/resources/ipsec_pre_shared_key.md) | IPsec pre-shared keys (import by UUID) |
 | [`opnsense_routes_static_route`](docs/resources/routes_static_route.md) | Static routes (import by UUID) |
+| [`opnsense_routing_gateway`](docs/resources/routing_gateway.md) | Gateways (import by UUID or name) |
 
 ## Data sources
 

@@ -30,6 +30,9 @@ type fakeOPNsense struct {
 	categories   map[string]map[string]string // UUID -> firewall category.
 	ipsec        *fakeIPsec
 	routes       *fakeRuleStore
+	gateways     *fakeRuleStore
+	// gatewayReconfigures counts the routing/settings/reconfigure calls.
+	gatewayReconfigures int
 	// routeReconfigures counts the routes/routes/reconfigure calls.
 	routeReconfigures int
 	server            *httptest.Server
@@ -40,7 +43,7 @@ func newFakeOPNsense(t *testing.T) *fakeOPNsense {
 
 	f := &fakeOPNsense{aliases: map[string]map[string]string{}, rules: map[string]map[string]string{}, nat: newFakeNATStores(),
 		categories: map[string]map[string]string{}, ipsec: newFakeIPsec(),
-		routes: newFakeRoutes(),
+		routes: newFakeRoutes(), gateways: newFakeGateways(),
 	}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)
@@ -80,6 +83,9 @@ func (f *fakeOPNsense) deleteAliasNamed(name string) {
 func newUUID() string {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
+	// Version 4 UUID, as OPNsense generates (Type::isUUID only accepts these).
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
 
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
@@ -127,6 +133,12 @@ func (f *fakeOPNsense) serve(w http.ResponseWriter, r *http.Request) {
 
 	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/ipsec/"); ok {
 		writeOPNsense(w, f.ipsec.serve(w, r, rest))
+
+		return
+	}
+
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/routing/settings/"); ok {
+		writeOPNsense(w, f.serveGateways(w, r, rest))
 
 		return
 	}
