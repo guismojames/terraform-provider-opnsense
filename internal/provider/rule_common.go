@@ -21,18 +21,49 @@ import (
 	"github.com/guismojames/terraform-provider-opnsense/internal/client"
 )
 
-// Shared lifecycle of the firewall rule resources (filter, source NAT,
-// destination NAT): their controllers derive from FilterBaseController and
-// offer getRule, addRule, setRule, delRule and apply, items wrapped as
-// {"rule": {...}}.
+// Shared lifecycle of the resources stored as UUID-keyed items of a model
+// controller: the firewall rules (FilterBaseController: getRule, addRule,
+// setRule, delRule and apply, items wrapped as {"rule": {...}}) and the
+// IPsec objects (getConnection, addConnection... applied by
+// ipsec/service/reconfigure).
 
-// ruleEndpoints names the API commands of one rule controller.
+// ruleEndpoints names the API commands of one kind of item.
 type ruleEndpoints struct {
 	controller string // For example "firewall/filter".
 	label      string // For example "firewall filter rule", used in messages.
+	object     string // Command suffix: "Rule" (default), "Connection", "Item"...
+	key        string // Envelope key of the item: "rule" (default).
+	applyPath  string // Apply command: controller + "/apply" (default).
+	// enabledPath, when set, returns {"enabled": ...} for a service that can
+	// be disabled: a failed apply is then accepted while it is disabled.
+	enabledPath string
 }
 
-func (e ruleEndpoints) path(command string) string { return e.controller + "/" + command }
+// cmd returns the path of a command, for example cmd("get") = "firewall/filter/getRule".
+func (e ruleEndpoints) cmd(verb string) string {
+	object := e.object
+	if object == "" {
+		object = "Rule"
+	}
+
+	return e.controller + "/" + verb + object
+}
+
+func (e ruleEndpoints) itemKey() string {
+	if e.key == "" {
+		return "rule"
+	}
+
+	return e.key
+}
+
+func (e ruleEndpoints) apply() string {
+	if e.applyPath == "" {
+		return e.controller + "/apply"
+	}
+
+	return e.applyPath
+}
 
 // ruleModel is implemented by the pointer to each rule resource model.
 type ruleModel interface {
@@ -66,7 +97,7 @@ func (r *ruleCore[M, P]) configure(req resource.ConfigureRequest, resp *resource
 // read fetches the rule m.ID into m. It returns errRuleNotFound when the
 // rule does not exist.
 func (r *ruleCore[M, P]) read(ctx context.Context, m P) error {
-	raw, err := r.client.GetItem(ctx, r.ep.path("getRule"), m.getID().ValueString())
+	raw, err := r.client.GetItem(ctx, r.ep.cmd("get"), m.getID().ValueString())
 	if errors.Is(err, client.ErrNotFound) {
 		return errRuleNotFound
 	}
@@ -79,7 +110,14 @@ func (r *ruleCore[M, P]) read(ctx context.Context, m P) error {
 }
 
 func (r *ruleCore[M, P]) apply(ctx context.Context, diags *diag.Diagnostics, what string) {
-	if err := r.client.Reconfigure(ctx, r.ep.path("apply")); err != nil {
+	var err error
+	if r.ep.enabledPath != "" {
+		err = r.client.ReconfigureService(ctx, r.ep.apply(), r.ep.enabledPath)
+	} else {
+		err = r.client.Reconfigure(ctx, r.ep.apply())
+	}
+
+	if err != nil {
 		diags.AddError(fmt.Sprintf("The %s was %s but the change was not applied", r.ep.label, what), err.Error())
 	}
 }
@@ -99,7 +137,7 @@ func (r *ruleCore[M, P]) create(ctx context.Context, req resource.CreateRequest,
 		return
 	}
 
-	uuid, err := r.client.AddItem(ctx, r.ep.path("addRule"), "rule", body)
+	uuid, err := r.client.AddItem(ctx, r.ep.cmd("add"), r.ep.itemKey(), body)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to create the "+r.ep.label, err.Error())
 
@@ -164,7 +202,7 @@ func (r *ruleCore[M, P]) update(ctx context.Context, req resource.UpdateRequest,
 		return
 	}
 
-	if err := r.client.SetItem(ctx, r.ep.path("setRule"), "rule", id, body); err != nil {
+	if err := r.client.SetItem(ctx, r.ep.cmd("set"), r.ep.itemKey(), id, body); err != nil {
 		resp.Diagnostics.AddError("Unable to update the "+r.ep.label+" "+id, err.Error())
 
 		return
@@ -190,7 +228,7 @@ func (r *ruleCore[M, P]) delete(ctx context.Context, req resource.DeleteRequest,
 
 	id := state.getID().ValueString()
 
-	err := r.client.DelItem(ctx, r.ep.path("delRule"), id)
+	err := r.client.DelItem(ctx, r.ep.cmd("del"), id)
 	if err != nil && !errors.Is(err, client.ErrNotFound) {
 		resp.Diagnostics.AddError("Unable to delete the "+r.ep.label+" "+id, err.Error())
 
@@ -200,13 +238,13 @@ func (r *ruleCore[M, P]) delete(ctx context.Context, req resource.DeleteRequest,
 	r.apply(ctx, &resp.Diagnostics, "deleted")
 }
 
-// importState accepts the rule UUID: rules have no unique name.
+// importState accepts the item UUID.
 func (r *ruleCore[M, P]) importState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	if !uuidPattern.MatchString(req.ID) {
 		resp.Diagnostics.AddError(
 			"Invalid "+r.ep.label+" ID",
-			fmt.Sprintf("Expected the rule UUID, got %q. Find it with the %s API "+
-				"or in the rule edit dialog of the web interface.", req.ID, r.ep.path("searchRule")),
+			fmt.Sprintf("Expected the UUID of the %s, got %q. Find it with the %s API "+
+				"or in the edit dialog of the web interface.", r.ep.label, req.ID, r.ep.cmd("search")),
 		)
 
 		return
@@ -217,9 +255,12 @@ func (r *ruleCore[M, P]) importState(ctx context.Context, req resource.ImportSta
 
 // Schema attributes shared by the rule resources.
 
-func ruleIDAttribute() schema.StringAttribute {
+func ruleIDAttribute() schema.StringAttribute { return idAttribute("rule") }
+
+// idAttribute is the computed UUID of an item, "UUID of the <what>.".
+func idAttribute(what string) schema.StringAttribute {
 	return schema.StringAttribute{
-		MarkdownDescription: "UUID of the rule.",
+		MarkdownDescription: "UUID of the " + what + ".",
 		Computed:            true,
 		PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 	}

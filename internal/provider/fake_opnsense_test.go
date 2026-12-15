@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -27,6 +28,7 @@ type fakeOPNsense struct {
 	applies      int
 	nat          map[string]*fakeRuleStore    // Controller name ("d_nat") -> NAT rules.
 	categories   map[string]map[string]string // UUID -> firewall category.
+	ipsec        *fakeIPsec
 	server       *httptest.Server
 }
 
@@ -34,7 +36,7 @@ func newFakeOPNsense(t *testing.T) *fakeOPNsense {
 	t.Helper()
 
 	f := &fakeOPNsense{aliases: map[string]map[string]string{}, rules: map[string]map[string]string{}, nat: newFakeNATStores(),
-		categories: map[string]map[string]string{},
+		categories: map[string]map[string]string{}, ipsec: newFakeIPsec(),
 	}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)
@@ -80,7 +82,7 @@ func newUUID() string {
 
 var aliasNamePattern = regexp.MustCompile(`^(_?[a-zA-Z][a-zA-Z0-9_]{0,30})$`)
 
-func optionList(all []string, selected []string) map[string]any {
+func optionList(all []string, selected []string) any {
 	out := map[string]any{}
 
 	for _, o := range all {
@@ -91,7 +93,22 @@ func optionList(all []string, selected []string) map[string]any {
 		out[s] = map[string]any{"value": s, "selected": 1}
 	}
 
-	return out
+	// Like PHP's json_encode, keys "0", "1"... "n-1" give a JSON array.
+	list := make([]any, len(out))
+	for i := range list {
+		opt, ok := out[strconv.Itoa(i)]
+		if !ok {
+			return out
+		}
+
+		list[i] = opt
+	}
+
+	if len(list) == 0 {
+		return out
+	}
+
+	return list
 }
 
 func (f *fakeOPNsense) serve(w http.ResponseWriter, r *http.Request) {
@@ -103,6 +120,12 @@ func (f *fakeOPNsense) serve(w http.ResponseWriter, r *http.Request) {
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/ipsec/"); ok {
+		writeOPNsense(w, f.ipsec.serve(w, r, rest))
+
+		return
+	}
 
 	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/firewall/category/"); ok {
 		writeOPNsense(w, f.serveCategory(w, r, rest))

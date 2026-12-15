@@ -19,6 +19,11 @@ through the OPNsense REST API.
 | [`opnsense_firewall_source_nat_rule`](docs/resources/firewall_source_nat_rule.md) | Outbound (source) NAT rules (import by UUID) |
 | [`opnsense_firewall_destination_nat_rule`](docs/resources/firewall_destination_nat_rule.md) | Destination NAT rules, port forwards (import by UUID) |
 | [`opnsense_firewall_one_to_one_nat_rule`](docs/resources/firewall_one_to_one_nat_rule.md) | One-to-one NAT rules (import by UUID) |
+| [`opnsense_ipsec_connection`](docs/resources/ipsec_connection.md) | IPsec connections, IKE phase 1 (import by UUID) |
+| [`opnsense_ipsec_connection_local`](docs/resources/ipsec_connection_local.md) | Local authentication of an IPsec connection (import by UUID) |
+| [`opnsense_ipsec_connection_remote`](docs/resources/ipsec_connection_remote.md) | Remote authentication of an IPsec connection (import by UUID) |
+| [`opnsense_ipsec_connection_child`](docs/resources/ipsec_connection_child.md) | Children of an IPsec connection, ESP phase 2 (import by UUID) |
+| [`opnsense_ipsec_pre_shared_key`](docs/resources/ipsec_pre_shared_key.md) | IPsec pre-shared keys (import by UUID) |
 
 ## Data sources
 

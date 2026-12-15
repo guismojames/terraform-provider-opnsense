@@ -254,7 +254,7 @@ func TestFirewallFilterRuleResourceValidation(t *testing.T) {
 				ResourceName:  "opnsense_firewall_filter_rule.test",
 				ImportState:   true,
 				ImportStateId: "not-a-uuid",
-				ExpectError:   regexp.MustCompile(`Expected the rule UUID`),
+				ExpectError:   regexp.MustCompile(`Expected the UUID of the firewall filter rule`),
 			},
 		},
 	})

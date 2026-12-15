@@ -18,11 +18,31 @@ import (
 // option lists for option fields.
 
 type fakeRuleSpec struct {
-	defaults map[string]string   // Model defaults of a new rule.
-	options  map[string][]string // Option fields and their keys.
-	multi    map[string]bool     // Option fields holding several keys.
-	lower    []string            // Fields lower-cased on save (ChangeCase).
-	validate func(rule map[string]string) map[string]string
+	object     string              // Command suffix, "Rule" when empty.
+	key        string              // Envelope key, "rule" when empty.
+	noSequence bool                // Items have no sequence field.
+	defaults   map[string]string   // Model defaults of a new rule.
+	options    map[string][]string // Option fields and their keys.
+	multi      map[string]bool     // Option fields holding several keys.
+	asList     map[string]bool     // Comma-separated text fields rendered as lists (AsList).
+	lower      []string            // Fields lower-cased on save (ChangeCase).
+	validate   func(id string, rule map[string]string) map[string]string
+}
+
+func (s fakeRuleSpec) objectName() string {
+	if s.object == "" {
+		return "Rule"
+	}
+
+	return s.object
+}
+
+func (s fakeRuleSpec) envelope() string {
+	if s.key == "" {
+		return "rule"
+	}
+
+	return s.key
 }
 
 type fakeRuleStore struct {
@@ -62,7 +82,7 @@ func newFakeNATStores() map[string]*fakeRuleStore {
 				"categories": nil,
 			},
 			multi: map[string]bool{"categories": true},
-			validate: func(rule map[string]string) map[string]string {
+			validate: func(_ string, rule map[string]string) map[string]string {
 				out := portsNeedTCPOrUDP(rule, "source_port", "destination_port", "target_port")
 				if !slices.Contains(fakeInterfaces, rule["interface"]) {
 					out["rule.interface"] = "Option not in list."
@@ -81,7 +101,7 @@ func newFakeNATStores() map[string]*fakeRuleStore {
 				"categories": nil,
 			},
 			multi: map[string]bool{"categories": true},
-			validate: func(rule map[string]string) map[string]string {
+			validate: func(_ string, rule map[string]string) map[string]string {
 				out := map[string]string{}
 				if rule["source_net"] == "" {
 					out["rule.source_net"] = "This field is required."
@@ -106,7 +126,7 @@ func newFakeNATStores() map[string]*fakeRuleStore {
 			},
 			multi: map[string]bool{"interface": true},
 			lower: []string{"protocol"},
-			validate: func(rule map[string]string) map[string]string {
+			validate: func(_ string, rule map[string]string) map[string]string {
 				out := portsNeedTCPOrUDP(rule, "source.port", "destination.port", "local-port")
 				if rule["nordr"] == "1" && rule["target"] != "" {
 					out["rule.target"] = "Target must be empty when No RDR is set."
@@ -135,19 +155,20 @@ func flatten(prefix string, in map[string]any, out map[string]string) {
 
 func (s *fakeRuleStore) serve(w http.ResponseWriter, r *http.Request, rest string) any {
 	action, arg, _ := strings.Cut(rest, "/")
+	object := s.spec.objectName()
 
 	switch {
-	case action == "addRule" && r.Method == http.MethodPost:
+	case action == "add"+object && r.Method == http.MethodPost:
 		return s.save(r, newUUID())
-	case action == "setRule" && r.Method == http.MethodPost:
+	case action == "set"+object && r.Method == http.MethodPost:
 		if _, ok := s.rules[arg]; !ok {
 			return map[string]any{"result": "failed"}
 		}
 
 		return s.save(r, arg)
-	case action == "getRule" && r.Method == http.MethodGet:
+	case action == "get"+object && r.Method == http.MethodGet:
 		return s.get(arg)
-	case action == "delRule" && r.Method == http.MethodPost:
+	case action == "del"+object && r.Method == http.MethodPost:
 		if _, ok := s.rules[arg]; !ok {
 			return map[string]any{"result": "not found"}
 		}
@@ -167,11 +188,9 @@ func (s *fakeRuleStore) serve(w http.ResponseWriter, r *http.Request, rest strin
 }
 
 func (s *fakeRuleStore) save(r *http.Request, id string) map[string]any {
-	var body struct {
-		Rule map[string]any `json:"rule"`
-	}
+	var body map[string]map[string]any
 
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Rule == nil {
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body[s.spec.envelope()] == nil {
 		return map[string]any{"result": "failed"}
 	}
 
@@ -180,7 +199,9 @@ func (s *fakeRuleStore) save(r *http.Request, id string) map[string]any {
 		maps.Copy(rule, old)
 	} else {
 		maps.Copy(rule, s.spec.defaults)
+	}
 
+	if _, ok := s.rules[id]; !ok && !s.spec.noSequence {
 		next := 100
 		for _, other := range s.rules {
 			if n, _ := strconv.Atoi(other["sequence"]); n >= next {
@@ -191,13 +212,13 @@ func (s *fakeRuleStore) save(r *http.Request, id string) map[string]any {
 		rule["sequence"] = strconv.Itoa(next)
 	}
 
-	flatten("", body.Rule, rule)
+	flatten("", body[s.spec.envelope()], rule)
 
 	for _, field := range s.spec.lower {
 		rule[field] = strings.ToLower(rule[field])
 	}
 
-	validations := s.spec.validate(rule)
+	validations := s.spec.validate(id, rule)
 
 	for field, keys := range s.spec.options {
 		if keys == nil {
@@ -206,7 +227,7 @@ func (s *fakeRuleStore) save(r *http.Request, id string) map[string]any {
 
 		for _, v := range splitComma(rule[field]) {
 			if !slices.Contains(keys, v) {
-				validations["rule."+field] = "Option not in list."
+				validations[s.spec.envelope()+"."+field] = "Option not in list."
 			}
 		}
 	}
@@ -231,7 +252,9 @@ func (s *fakeRuleStore) get(id string) any {
 	for key, value := range rule {
 		var rendered any = value
 
-		if keys, isOption := s.spec.options[key]; isOption {
+		if s.spec.asList[key] {
+			rendered = optionList(nil, strings.Split(value, ","))
+		} else if keys, isOption := s.spec.options[key]; isOption {
 			selected := []string{value}
 			if s.spec.multi[key] {
 				selected = splitComma(value)
@@ -267,7 +290,7 @@ func (s *fakeRuleStore) get(id string) any {
 		}
 	}
 
-	return map[string]any{"rule": out}
+	return map[string]any{s.spec.envelope(): out}
 }
 
 // natRuleCount returns the number of rules of a NAT controller.

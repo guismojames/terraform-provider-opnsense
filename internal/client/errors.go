@@ -41,6 +41,12 @@ func (e *APIError) Error() string {
 	return msg
 }
 
+// ReconfigureError is returned when a service reconfigure call answers with
+// a status other than "ok".
+type ReconfigureError struct {
+	APIError
+}
+
 // ValidationError is returned when OPNsense rejects an object. Fields maps
 // the field path (for example "alias.name") to its validation message.
 type ValidationError struct {

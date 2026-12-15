@@ -6,6 +6,7 @@ package client
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -351,6 +352,52 @@ func TestReconfigure(t *testing.T) {
 	}
 }
 
+func TestReconfigureService(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name, status string
+		enabled      bool
+		wantErr      bool
+	}{
+		{name: "ok", status: "ok", enabled: true},
+		{name: "failed while disabled", status: "failed", enabled: false},
+		{name: "failed while enabled", status: "failed", enabled: true, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+
+				switch r.URL.Path {
+				case "/api/ipsec/service/reconfigure":
+					_, _ = fmt.Fprintf(w, `{"status":%q,"status_msg":"Service \"ipsec\" failed to stop."}`, tc.status)
+				case "/api/ipsec/connections/isEnabled":
+					_, _ = fmt.Fprintf(w, `{"enabled":%t}`, tc.enabled)
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			t.Cleanup(srv.Close)
+
+			c, err := New(Config{URI: srv.URL, APIKey: "key", APISecret: "secret"})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			err = c.ReconfigureService(t.Context(), "ipsec/service/reconfigure", "ipsec/connections/isEnabled")
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("ReconfigureService error = %v, want error %t", err, tc.wantErr)
+			}
+
+			if err != nil && !strings.Contains(err.Error(), "failed to stop") {
+				t.Errorf("the error should carry status_msg: %s", err)
+			}
+		})
+	}
+}
+
 func TestSelectedKeys(t *testing.T) {
 	t.Parallel()
 
@@ -372,6 +419,12 @@ func TestSelectedKeys(t *testing.T) {
 
 	if got, err := SelectedKeys(json.RawMessage(`[]`)); err != nil || len(got) != 0 {
 		t.Errorf("empty list: %v, %v", got, err)
+	}
+
+	// PHP encodes keys "0", "1", "2" as a JSON array.
+	got, err = SelectedKeys(json.RawMessage(`[{"value":"IKEv1+IKEv2","selected":0},{"value":"IKEv1","selected":0},{"value":"IKEv2","selected":1}]`))
+	if err != nil || !reflect.DeepEqual(got, []string{"2"}) {
+		t.Errorf("array list: %v, %v", got, err)
 	}
 
 	if _, err := SelectedKeys(json.RawMessage(`"x"`)); err == nil {

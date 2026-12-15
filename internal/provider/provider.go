@@ -203,6 +203,11 @@ func (p *OPNsenseProvider) Resources(_ context.Context) []func() resource.Resour
 		NewFirewallSourceNATRuleResource,
 		NewFirewallDestinationNATRuleResource,
 		NewFirewallOneToOneNATRuleResource,
+		NewIPsecConnectionResource,
+		NewIPsecConnectionLocalResource,
+		NewIPsecConnectionRemoteResource,
+		NewIPsecConnectionChildResource,
+		NewIPsecPreSharedKeyResource,
 	}
 }
 

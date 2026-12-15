@@ -7,9 +7,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -166,7 +168,8 @@ func (c *Client) DelItem(ctx context.Context, path, uuid string) error {
 // Reconfigure(ctx, "firewall/alias/reconfigure").
 func (c *Client) Reconfigure(ctx context.Context, path string) error {
 	var resp struct {
-		Status string `json:"status"`
+		Status    string `json:"status"`
+		StatusMsg string `json:"status_msg"`
 	}
 
 	if err := c.Post(ctx, path, nil, &resp); err != nil {
@@ -174,12 +177,41 @@ func (c *Client) Reconfigure(ctx context.Context, path string) error {
 	}
 
 	if !strings.EqualFold(strings.TrimSpace(resp.Status), "ok") {
-		return &APIError{
+		msg := "reconfigure returned status " + fmt.Sprintf("%q", resp.Status)
+		if resp.StatusMsg != "" {
+			msg += " (" + resp.StatusMsg + ")"
+		}
+
+		return &ReconfigureError{APIError{
 			Method:     http.MethodPost,
 			Path:       path,
 			StatusCode: http.StatusOK,
-			Message:    "reconfigure returned status " + fmt.Sprintf("%q", resp.Status),
-		}
+			Message:    msg,
+		}}
+	}
+
+	return nil
+}
+
+// ReconfigureService applies the saved configuration of a service that can be
+// disabled, such as IPsec: when it is disabled, OPNsense still generates its
+// configuration but reports "failed" because stopping the stopped service
+// fails. enabledPath returns {"enabled": true|false}; a failed reconfigure of
+// a disabled service is therefore not an error.
+func (c *Client) ReconfigureService(ctx context.Context, path, enabledPath string) error {
+	err := c.Reconfigure(ctx, path)
+
+	var failed *ReconfigureError
+	if !errors.As(err, &failed) {
+		return err
+	}
+
+	var state struct {
+		Enabled bool `json:"enabled"`
+	}
+
+	if getErr := c.Get(ctx, enabledPath, &state); getErr != nil || state.Enabled {
+		return err
 	}
 
 	return nil
@@ -192,10 +224,27 @@ func SelectedKeys(raw json.RawMessage) ([]string, error) {
 		return []string{}, nil
 	}
 
+	// PHP encodes an option list whose keys are "0", "1"... as a JSON array:
+	// the keys are then the indexes.
+	var list []struct {
+		Selected any `json:"selected"`
+	}
+	if err := json.Unmarshal(raw, &list); err == nil {
+		keys := []string{}
+
+		for i, opt := range list {
+			if isSelected(opt.Selected) {
+				keys = append(keys, strconv.Itoa(i))
+			}
+		}
+
+		return keys, nil
+	}
+
 	dec := json.NewDecoder(bytes.NewReader(raw))
 
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
-		return nil, fmt.Errorf("option list: expected a JSON object, got %s", truncate(string(raw)))
+		return nil, fmt.Errorf("option list: expected a JSON object or array, got %s", truncate(string(raw)))
 	}
 
 	keys := []string{}
